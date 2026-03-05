@@ -1,0 +1,15 @@
+# submission.yml
+
+setup:
+  - command: "npm install"
+    description: "Install Node.js dependencies"
+  - command: "npm run migrate"
+    description: "Initialize database schema"
+
+test:
+  - command: "npm test"
+    description: "Run complete test suite"
+
+benchmark:
+  - command: "npm run benchmark"
+    description: "Run performance benchmark suite"

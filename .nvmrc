@@ -1,0 +1,23 @@
+npm:
+  version: ">=18.0.0"
+  required: true
+
+node:
+  version: ">=20.0.0"
+  required: true
+
+docker:
+  version: ">=20.0"
+  optional: true
+
+databases:
+  - name: PostgreSQL
+    version: "16"
+    optional: true
+    description: "When using Docker Compose, PostgreSQL is provided"
+
+services:
+  - name: MinIO
+    version: "latest"
+    optional: true
+    description: "Object storage for local development (provided via Docker)"
