@@ -1,11 +1,38 @@
-const { s3Client, bucket } = require('../config/storage');
-const crypto = require('crypto');
+const { s3Client, bucket, useLocalStorage } = require('../config/storage');
+const fs = require('fs');
+const path = require('path');
 
 class StorageService {
   /**
    * Upload file to object storage
    */
   static async uploadFile(key, buffer, contentType, metadata = {}) {
+    if (useLocalStorage) {
+      return this.uploadFileLocal(key, buffer, contentType, metadata);
+    }
+    return this.uploadFileS3(key, buffer, contentType, metadata);
+  }
+
+  static async uploadFileLocal(key, buffer, contentType, metadata = {}) {
+    const storageDir = path.join(process.cwd(), 'storage');
+    const filePath = path.join(storageDir, key);
+    const fileDir = path.dirname(filePath);
+
+    if (!fs.existsSync(fileDir)) {
+      fs.mkdirSync(fileDir, { recursive: true });
+    }
+
+    fs.writeFileSync(filePath, buffer);
+    
+    return {
+      bucket: 'local',
+      key,
+      etag: Buffer.from(key).toString('base64').substring(0, 32),
+      location: `file://${filePath}`,
+    };
+  }
+
+  static async uploadFileS3(key, buffer, contentType, metadata = {}) {
     const params = {
       Bucket: bucket,
       Key: key,
@@ -24,7 +51,7 @@ class StorageService {
         location: result.Location,
       };
     } catch (error) {
-      console.error('Error uploading file:', error);
+      console.error('Error uploading file to S3:', error);
       throw error;
     }
   }
@@ -33,6 +60,33 @@ class StorageService {
    * Get file from object storage
    */
   static async getFile(key) {
+    if (useLocalStorage) {
+      return this.getFileLocal(key);
+    }
+    return this.getFileS3(key);
+  }
+
+  static async getFileLocal(key) {
+    const filePath = path.join(process.cwd(), 'storage', key);
+    
+    if (!fs.existsSync(filePath)) {
+      throw new Error('File not found: ' + key);
+    }
+
+    const buffer = fs.readFileSync(filePath);
+    const stats = fs.statSync(filePath);
+
+    return {
+      buffer,
+      contentType: 'application/octet-stream',
+      contentLength: buffer.length,
+      etag: Buffer.from(key).toString('base64').substring(0, 32),
+      lastModified: stats.mtime,
+      metadata: {},
+    };
+  }
+
+  static async getFileS3(key) {
     const params = {
       Bucket: bucket,
       Key: key,
@@ -49,7 +103,7 @@ class StorageService {
         metadata: result.Metadata,
       };
     } catch (error) {
-      console.error('Error getting file:', error);
+      console.error('Error getting file from S3:', error);
       throw error;
     }
   }
@@ -58,6 +112,14 @@ class StorageService {
    * Delete file from object storage
    */
   static async deleteFile(key) {
+    if (useLocalStorage) {
+      const filePath = path.join(process.cwd(), 'storage', key);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+      return true;
+    }
+
     const params = {
       Bucket: bucket,
       Key: key,
@@ -76,6 +138,11 @@ class StorageService {
    * Check if file exists
    */
   static async fileExists(key) {
+    if (useLocalStorage) {
+      const filePath = path.join(process.cwd(), 'storage', key);
+      return fs.existsSync(filePath);
+    }
+
     const params = {
       Bucket: bucket,
       Key: key,
@@ -96,6 +163,24 @@ class StorageService {
    * Copy file in object storage
    */
   static async copyFile(sourceKey, destinationKey, metadata = {}) {
+    if (useLocalStorage) {
+      const sourcePath = path.join(process.cwd(), 'storage', sourceKey);
+      const destPath = path.join(process.cwd(), 'storage', destinationKey);
+      const destDir = path.dirname(destPath);
+
+      if (!fs.existsSync(destDir)) {
+        fs.mkdirSync(destDir, { recursive: true });
+      }
+
+      fs.copyFileSync(sourcePath, destPath);
+
+      return {
+        bucket: 'local',
+        key: destinationKey,
+        etag: Buffer.from(destinationKey).toString('base64').substring(0, 32),
+      };
+    }
+
     const params = {
       Bucket: bucket,
       CopySource: `${bucket}/${sourceKey}`,
@@ -122,6 +207,10 @@ class StorageService {
    * Generate signed URL for direct access
    */
   static async getSignedUrl(key, expiresIn = 3600) {
+    if (useLocalStorage) {
+      return `file://storage/${key}`;
+    }
+
     const params = {
       Bucket: bucket,
       Key: key,
@@ -141,6 +230,34 @@ class StorageService {
    * List objects with prefix
    */
   static async listObjects(prefix = '') {
+    if (useLocalStorage) {
+      const storageDir = path.join(process.cwd(), 'storage');
+      if (!fs.existsSync(storageDir)) {
+        return [];
+      }
+
+      const files = [];
+      const walkDir = (dir) => {
+        const entries = fs.readdirSync(dir);
+        entries.forEach(entry => {
+          const fullPath = path.join(dir, entry);
+          const stat = fs.statSync(fullPath);
+          if (stat.isDirectory()) {
+            walkDir(fullPath);
+          } else {
+            files.push({
+              Key: path.relative(storageDir, fullPath).replace(/\\/g, '/'),
+              Size: stat.size,
+              LastModified: stat.mtime,
+            });
+          }
+        });
+      };
+
+      walkDir(storageDir);
+      return files;
+    }
+
     const params = {
       Bucket: bucket,
       Prefix: prefix,
