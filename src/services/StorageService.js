@@ -20,9 +20,16 @@ class StorageService {
 
     if (!fs.existsSync(fileDir)) {
       fs.mkdirSync(fileDir, { recursive: true });
+      console.log('Created directory:', fileDir);
     }
 
     fs.writeFileSync(filePath, buffer);
+    console.log('File saved to local storage:', {
+      key,
+      path: filePath,
+      size: buffer.length,
+      contentType
+    });
     
     return {
       bucket: 'local',
@@ -70,6 +77,12 @@ class StorageService {
     const filePath = path.join(process.cwd(), 'storage', key);
     
     if (!fs.existsSync(filePath)) {
+      console.error('File not found in local storage:', {
+        key,
+        expectedPath: filePath,
+        workingDirectory: process.cwd(),
+        exists: false
+      });
       throw new Error('File not found: ' + key);
     }
 
@@ -112,6 +125,11 @@ class StorageService {
    * Delete file from object storage
    */
   static async deleteFile(key) {
+    if (!key) {
+      console.warn('Attempted to delete file with undefined key');
+      return true;
+    }
+    
     if (useLocalStorage) {
       const filePath = path.join(process.cwd(), 'storage', key);
       if (fs.existsSync(filePath)) {

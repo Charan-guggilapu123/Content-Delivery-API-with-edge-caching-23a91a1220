@@ -32,6 +32,11 @@ class AssetController {
   static async download(req, res) {
     try {
       const { id } = req.params;
+      
+      if (!id || id === 'undefined') {
+        return res.status(400).json({ error: 'Invalid asset ID' });
+      }
+      
       const ifNoneMatch = req.headers['if-none-match'];
 
       const result = await AssetService.downloadAsset(id);
@@ -63,6 +68,8 @@ class AssetController {
         'Cache-Control': cacheControl,
       });
 
+      // Send buffer (explicitly override content-type to avoid charset)
+      res.setHeader('Content-Type', asset.mime_type);
       res.send(file.buffer);
     } catch (error) {
       console.error('Error in download:', error);
@@ -77,6 +84,10 @@ class AssetController {
   static async head(req, res) {
     try {
       const { id } = req.params;
+
+      if (!id || id === 'undefined') {
+        return res.status(400).end();
+      }
 
       const metadata = await AssetService.getAssetMetadata(id);
       if (!metadata) {
@@ -97,7 +108,9 @@ class AssetController {
         'Cache-Control': cacheControl,
       });
 
-      res.end();
+      // End without body (explicitly override content-type and send empty body)
+      res.setHeader('Content-Type', metadata.mime_type);
+      res.send('');
     } catch (error) {
       console.error('Error in head:', error);
       res.status(500).end();
@@ -111,6 +124,10 @@ class AssetController {
   static async publish(req, res) {
     try {
       const { id } = req.params;
+
+      if (!id || id === 'undefined') {
+        return res.status(400).json({ error: 'Invalid asset ID' });
+      }
 
       if (!req.file) {
         return res.status(400).json({ error: 'No file provided' });
@@ -138,6 +155,10 @@ class AssetController {
   static async getPublicVersion(req, res) {
     try {
       const { version_id } = req.params;
+
+      if (!version_id || version_id === 'undefined') {
+        return res.status(400).json({ error: 'Invalid version ID' });
+      }
 
       const result = await AssetService.getVersionedAsset(version_id);
       if (!result) {
@@ -173,6 +194,10 @@ class AssetController {
     try {
       const { id } = req.params;
 
+      if (!id || id === 'undefined') {
+        return res.status(400).json({ error: 'Invalid asset ID' });
+      }
+
       const token = await AssetService.createAccessToken(id);
       if (!token) {
         return res.status(404).json({ error: 'Asset not found' });
@@ -195,6 +220,10 @@ class AssetController {
   static async getPrivate(req, res) {
     try {
       const { token } = req.params;
+
+      if (!token || token === 'undefined') {
+        return res.status(403).json({ error: 'Invalid or expired token' });
+      }
 
       const result = await AssetService.getPrivateAsset(token);
       if (!result) {
@@ -229,6 +258,11 @@ class AssetController {
   static async getVersions(req, res) {
     try {
       const { id } = req.params;
+      
+      if (!id || id === 'undefined') {
+        return res.status(400).json({ error: 'Invalid asset ID' });
+      }
+      
       const limit = parseInt(req.query.limit || 50, 10);
       const offset = parseInt(req.query.offset || 0, 10);
 
@@ -255,6 +289,10 @@ class AssetController {
     try {
       const { id } = req.params;
 
+      if (!id || id === 'undefined') {
+        return res.status(400).json({ error: 'Invalid asset ID' });
+      }
+
       const deleted = await AssetService.deleteAsset(id);
       if (!deleted) {
         return res.status(404).json({ error: 'Asset not found' });
@@ -277,6 +315,10 @@ class AssetController {
   static async getMetadata(req, res) {
     try {
       const { id } = req.params;
+
+      if (!id || id === 'undefined') {
+        return res.status(400).json({ error: 'Invalid asset ID' });
+      }
 
       const metadata = await AssetService.getAssetMetadata(id);
       if (!metadata) {

@@ -11,6 +11,8 @@ class AssetService {
    */
   static async uploadAsset(file, isPrivate = false) {
     try {
+      const normalizedMimeType = (file.mimetype || 'application/octet-stream').split(';')[0].trim();
+
       // Generate storage key
       const storageKey = generateStorageKey(file.originalname);
       
@@ -18,7 +20,7 @@ class AssetService {
       const uploadResult = await StorageService.uploadFile(
         storageKey,
         file.buffer,
-        file.mimetype,
+        normalizedMimeType,
         { cacheControl: isPrivate ? 'private' : 'public' }
       );
 
@@ -29,7 +31,7 @@ class AssetService {
       const asset = await AssetModel.create({
         object_storage_key: storageKey,
         filename: file.originalname,
-        mime_type: file.mimetype,
+        mime_type: normalizedMimeType,
         size_bytes: file.size,
         etag: etag,
         is_private: isPrivate,
@@ -49,7 +51,7 @@ class AssetService {
       return {
         id: asset.id,
         filename: asset.filename,
-        mime_type: asset.mime_type,
+        mime_type: normalizedMimeType,
         size_bytes: asset.size_bytes,
         etag: etag,
         is_private: isPrivate,
@@ -69,6 +71,11 @@ class AssetService {
       const asset = await AssetModel.getById(assetId);
       if (!asset) {
         return null;
+      }
+
+      if (!asset.object_storage_key) {
+        console.error('Asset missing object_storage_key:', asset);
+        throw new Error('Asset has no storage key');
       }
 
       const fileData = await StorageService.getFile(asset.object_storage_key);
@@ -127,6 +134,8 @@ class AssetService {
         throw new Error('Asset not found');
       }
 
+      const normalizedMimeType = (file.mimetype || 'application/octet-stream').split(';')[0].trim();
+
       // Generate new storage key
       const storageKey = generateStorageKey(file.originalname);
       
@@ -134,7 +143,7 @@ class AssetService {
       const uploadResult = await StorageService.uploadFile(
         storageKey,
         file.buffer,
-        file.mimetype,
+        normalizedMimeType,
         { cacheControl: asset.is_private ? 'private' : 'public' }
       );
 
@@ -151,7 +160,7 @@ class AssetService {
       const updatedAsset = await AssetModel.update(assetId, {
         object_storage_key: storageKey,
         filename: file.originalname,
-        mime_type: file.mimetype,
+        mime_type: normalizedMimeType,
         size_bytes: file.size,
         etag: etag,
         current_version_id: version.id,
@@ -188,6 +197,11 @@ class AssetService {
       const asset = await AssetModel.getById(version.asset_id);
       if (!asset) {
         return null;
+      }
+
+      if (!version.object_storage_key) {
+        console.error('Version missing object_storage_key:', version);
+        throw new Error('Version has no storage key');
       }
 
       const fileData = await StorageService.getFile(version.object_storage_key);
@@ -322,13 +336,15 @@ class AssetService {
         return false;
       }
 
-      // Delete from storage
-      await StorageService.deleteFile(asset.object_storage_key);
+      // Delete from storage if storage key exists
+      if (asset.object_storage_key) {
+        await StorageService.deleteFile(asset.object_storage_key);
+      }
 
       // Delete all versions
       const versions = await AssetVersionModel.getByAssetId(assetId, 1000, 0);
       for (const version of versions) {
-        if (version.object_storage_key !== asset.object_storage_key) {
+        if (version.object_storage_key && version.object_storage_key !== asset.object_storage_key) {
           await StorageService.deleteFile(version.object_storage_key);
         }
       }
